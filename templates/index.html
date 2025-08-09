@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+
+{% block title %}Court Data Fetcher - Search{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <div class="card mb-4">
+            <div class="card-header bg-primary text-white">
+                <h4 class="mb-0">Search Court Cases</h4>
+            </div>
+            <div class="card-body">
+                <form id="search-form">
+                    <div class="row mb-3">
+                        <div class="col-md-4">
+                            <label for="case-type" class="form-label">Case Type</label>
+                            <select class="form-select" id="case-type" required>
+                                <option value="" selected disabled>Select Case Type</option>
+                                <!-- Will be populated via JavaScript -->
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="case-number" class="form-label">Case Number</label>
+                            <input type="text" class="form-control" id="case-number" placeholder="e.g. 12345" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="filing-year" class="form-label">Filing Year</label>
+                            <input type="number" class="form-control" id="filing-year" placeholder="e.g. 2022" min="1950" max="2023" required>
+                        </div>
+                    </div>
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                        <button type="submit" class="btn btn-primary" id="search-button">
+                            <span class="spinner-border spinner-border-sm d-none" id="search-spinner" role="status" aria-hidden="true"></span>
+                            Search
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div id="error-alert" class="alert alert-danger d-none" role="alert">
+            <!-- Error messages will be displayed here -->
+        </div>
+
+        <div id="results-container" class="d-none">
+            <div class="card mb-4">
+                <div class="card-header bg-success text-white">
+                    <h4 class="mb-0">Case Details</h4>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h5>Case Information</h5>
+                            <table class="table table-bordered">
+                                <tbody id="case-details-table">
+                                    <!-- Case details will be displayed here -->
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="col-md-6">
+                            <h5>Parties</h5>
+                            <div class="card">
+                                <div class="card-body" id="parties-container">
+                                    <!-- Parties will be displayed here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header bg-info text-white">
+                    <h4 class="mb-0">Orders & Judgments</h4>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Type</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="orders-table">
+                                <!-- Orders will be displayed here -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="no-orders-message" class="alert alert-warning d-none">
+                        No orders or judgments found for this case.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Fetch case types and populate the dropdown
+        axios.get('/case_types')
+            .then(function(response) {
+                const caseTypeSelect = document.getElementById('case-type');
+                response.data.forEach(function(type) {
+                    const option = document.createElement('option');
+                    option.value = type.value;
+                    option.textContent = type.label;
+                    caseTypeSelect.appendChild(option);
+                });
+            })
+            .catch(function(error) {
+                console.error('Error fetching case types:', error);
+                showError('Failed to load case types. Please refresh the page.');
+            });
+
+        // Set max year to current year
+        document.getElementById('filing-year').max = new Date().getFullYear();
+
+        // Handle form submission
+        document.getElementById('search-form').addEventListener('submit', function(event) {
+            event.preventDefault();
+            searchCase();
+        });
+
+        function searchCase() {
+            // Get form values
+            const caseType = document.getElementById('case-type').value;
+            const caseNumber = document.getElementById('case-number').value;
+            const filingYear = document.getElementById('filing-year').value;
+
+            // Validate input
+            if (!caseType || !caseNumber || !filingYear) {
+                showError('All fields are required');
+                return;
+            }
+
+            // Show spinner and disable button
+            const searchButton = document.getElementById('search-button');
+            const searchSpinner = document.getElementById('search-spinner');
+            searchButton.disabled = true;
+            searchSpinner.classList.remove('d-none');
+
+            // Hide previous results and errors
+            document.getElementById('error-alert').classList.add('d-none');
+            document.getElementById('results-container').classList.add('d-none');
+
+            // Send search request
+            axios.post('/search', {
+                case_type: caseType,
+                case_number: caseNumber,
+                filing_year: filingYear
+            })
+            .then(function(response) {
+                // Hide spinner and enable button
+                searchButton.disabled = false;
+                searchSpinner.classList.add('d-none');
+
+                // Process response
+                if (response.data.status === 'success') {
+                    displayResults(response.data);
+                } else if (response.data.status === 'not_found') {
+                    showError('Case not found: ' + response.data.message);
+                } else {
+                    showError('Error: ' + response.data.message);
+                }
+            })
+            .catch(function(error) {
+                // Hide spinner and enable button
+                searchButton.disabled = false;
+                searchSpinner.classList.add('d-none');
+
+                // Show error message
+                console.error('Error searching case:', error);
+                showError('An error occurred while searching. Please try again later.');
+            });
+        }
+
+        function displayResults(data) {
+            // Show results container
+            document.getElementById('results-container').classList.remove('d-none');
+
+            // Display case details
+            const caseDetailsTable = document.getElementById('case-details-table');
+            caseDetailsTable.innerHTML = '';
+            
+            if (data.case_details) {
+                for (const [key, value] of Object.entries(data.case_details)) {
+                    const row = document.createElement('tr');
+                    const keyCell = document.createElement('th');
+                    const valueCell = document.createElement('td');
+                    
+                    keyCell.textContent = key;
+                    valueCell.textContent = value;
+                    
+                    row.appendChild(keyCell);
+                    row.appendChild(valueCell);
+                    caseDetailsTable.appendChild(row);
+                }
+            }
+
+            // Display parties
+            const partiesContainer = document.getElementById('parties-container');
+            partiesContainer.textContent = data.parties || 'No party information available';
+
+            // Display orders
+            const ordersTable = document.getElementById('orders-table');
+            const noOrdersMessage = document.getElementById('no-orders-message');
+            ordersTable.innerHTML = '';
+            
+            if (data.orders && data.orders.length > 0) {
+                noOrdersMessage.classList.add('d-none');
+                
+                data.orders.forEach(function(order) {
+                    const row = document.createElement('tr');
+                    
+                    const dateCell = document.createElement('td');
+                    dateCell.textContent = order.date;
+                    
+                    const typeCell = document.createElement('td');
+                    typeCell.textContent = order.type;
+                    
+                    const actionCell = document.createElement('td');
+                    const downloadLink = document.createElement('a');
+                    downloadLink.href = '/download/' + order.filename;
+                    downloadLink.className = 'btn btn-sm btn-primary';
+                    downloadLink.textContent = 'Download PDF';
+                    downloadLink.target = '_blank';
+                    actionCell.appendChild(downloadLink);
+                    
+                    row.appendChild(dateCell);
+                    row.appendChild(typeCell);
+                    row.appendChild(actionCell);
+                    
+                    ordersTable.appendChild(row);
+                });
+            } else {
+                noOrdersMessage.classList.remove('d-none');
+            }
+        }
+
+        function showError(message) {
+            const errorAlert = document.getElementById('error-alert');
+            errorAlert.textContent = message;
+            errorAlert.classList.remove('d-none');
+        }
+    });
+</script>
+{% endblock %}

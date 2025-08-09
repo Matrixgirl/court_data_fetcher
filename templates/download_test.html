@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-5">
+    <h1>File Download Test</h1>
+    <div class="row mt-4">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Sample Order 1</h5>
+                    <p class="card-text">Click the button below to download Sample Order 1.</p>
+                    <a href="/download/sample_order_1.pdf" class="btn btn-primary">Download</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Sample Order 2</h5>
+                    <p class="card-text">Click the button below to download Sample Order 2.</p>
+                    <a href="/download/sample_order_2.pdf" class="btn btn-primary">Download</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
